@@ -1,26 +1,43 @@
-from TiktokApi import *
+import argparse
+import sys
 
-Api = Tiktok()
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
+from TiktokApi import Tiktok, format_video
 
 
-limit = 40
-count = 0
-setFlag = 0
-max_cursor = 0
-while True:
-    Feed, cookie = Api.getMusicFeed(music='6747751045713201926', max_cursor=max_cursor) #music ID
-    dl = Download(cookie=cookie, path='video') 
-    for post in Feed['itemListData']:
-        video_url = post['itemInfos']['video']['urls'][0]
-        video_id = post['itemInfos']['id']
-        print(video_id)
-        # download video
-        # dl.downloadVideo(url=video_url, file_name=video_id)
-        # print('Download video {}.mp4'.format(video_id))
-        count += 1
-        if count == limit:
-            setFlag = 1
-            break
-    max_cursor = Feed['maxCursor']
-    if setFlag == 1:
-        break
+def main():
+    parser = argparse.ArgumentParser(description="Get TikTok videos by music/sound ID or URL.")
+    parser.add_argument(
+        "-m",
+        "--music",
+        default="6747751045713201926",
+        help="TikTok music ID or full music URL (default: 6747751045713201926).",
+    )
+    parser.add_argument(
+        "-l",
+        "--limit",
+        type=int,
+        default=20,
+        help="Maximum number of videos to fetch (default: 20).",
+    )
+    parser.add_argument("--show", action="store_true", help="Show the browser window.")
+    parser.add_argument("--cookies", default=None, help="Optional cookies JSON file or string.")
+    parser.add_argument("--proxy", default=None, help="Optional proxy URL.")
+    args = parser.parse_args()
+
+    with Tiktok(show_br=args.show, cookies=args.cookies, proxy=args.proxy) as api:
+        data = api.getMusicFeed(music=args.music, limit=args.limit)
+        items = data.get("itemList", [])
+        print(f"Music: {data['music']} - fetched {len(items)} video(s)")
+        for idx, raw_item in enumerate(items, start=1):
+            v = format_video(raw_item)
+            print(
+                f"{idx:02d}. Video <<{v['id']}>> [@{v['author']}] "
+                f"(views={v['play_count']}, likes={v['digg_count']}) <<{v['desc']}>>"
+            )
+
+
+if __name__ == "__main__":
+    main()

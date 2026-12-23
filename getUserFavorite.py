@@ -1,36 +1,60 @@
-from TiktokApi import *
-import json, requests
-Api = Tiktok()
+import argparse
+import sys
 
-username = 'playbabybabyy'
-info = Api.getInfoUser(username=username, use_selenium=True)
-print(info)
-# sec_user_id = info['users'][username]['secUid']
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
 
-# limit = 40
-# count = 0
-# setFlag = 0
-# max_cursor = 0
-# while True:
-#     api_url = f'https://toolav.herokuapp.com/favorite/?sec_user_id={sec_user_id}&max_cursor={max_cursor}'
-#     resp = requests.get(api_url, headers= {
-#         "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.54 Safari/537.36"
-#     })
-#     try:
-#         dl = resp.json()
-#         aweme_list = dl.get('aweme_list', None)
-#         if aweme_list:
-#             for item in aweme_list:
-#                 print(item['share_url'])
-#                 count += 1
-#                 if count == limit:
-#                     setFlag = 1
-#                     break
-#             if setFlag == 1:
-#                 break
-#             if dl['has_more'] != 1:
-#                 break
-#             max_cursor = dl['max_cursor']
+from TiktokApi import Tiktok, format_video
 
-#     except:
-#         print('Can not get data')
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Get TikTok user info and secondary profile tabs (liked, reposts, favorites)."
+    )
+    parser.add_argument(
+        "-u",
+        "--username",
+        default="tiktok",
+        help="TikTok username (default: tiktok).",
+    )
+    parser.add_argument(
+        "--tab",
+        default="reposts",
+        choices=["liked", "reposts", "favorites"],
+        help="Profile tab to fetch (default: reposts).",
+    )
+    parser.add_argument(
+        "-l",
+        "--limit",
+        type=int,
+        default=20,
+        help="Maximum number of videos to fetch (default: 20).",
+    )
+    parser.add_argument("--show", action="store_true", help="Show the browser window.")
+    parser.add_argument("--cookies", default=None, help="Optional cookies JSON file or string.")
+    parser.add_argument("--proxy", default=None, help="Optional proxy URL.")
+    args = parser.parse_args()
+
+    with Tiktok(show_br=args.show, cookies=args.cookies, proxy=args.proxy) as api:
+        info = api.getInfoUser(username=args.username)
+        if info and isinstance(info, dict) and "userInfo" in info:
+            user = info["userInfo"].get("user", {})
+            stats = info["userInfo"].get("stats", {})
+            print(
+                f"User Info: @{user.get('uniqueId')} ({user.get('nickname')}) | "
+                f"Followers: {stats.get('followerCount')} | Videos: {stats.get('videoCount')}"
+            )
+
+        data = api.getUserFavorite(username=args.username, tab=args.tab, limit=args.limit)
+        items = data.get("itemList", [])
+        print(f"Tab '{args.tab}' for @{data['username']} - fetched {len(items)} video(s)")
+        for idx, raw_item in enumerate(items, start=1):
+            v = format_video(raw_item)
+            print(
+                f"{idx:02d}. Video <<{v['id']}>> [@{v['author']}] "
+                f"(views={v['play_count']}, likes={v['digg_count']}) <<{v['desc']}>>"
+            )
+
+
+if __name__ == "__main__":
+    main()

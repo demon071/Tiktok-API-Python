@@ -1,55 +1,43 @@
-from TiktokApi import *
-import time
-Api = Tiktok()
+import argparse
+import sys
 
-# hashtag's name
-challengename = 'funny'
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
 
-url = 'https://tiktok.com/tag/%s' % challengename
+from TiktokApi import Tiktok, format_video
 
 
-Api.openBrowser(url, show_br=True)
-input('Skip the captcha, press Enter to continue ')
-limit = 40
-count = 0
-first = True
-flag = 0
-cursor = 0
-secUid = ''
-while True:
-    if first == True:
-        data = Api.getChallengeFeed(first=first)
-        for x in data['ItemModule']:
-            video_id = data['ItemModule'][x]['id']
-            caption = data['ItemModule'][x]['desc']
-            print("Video <<%s>> <<%s>>" % (str(video_id), str(caption)))
-            count += 1
-            if count == limit:
-                flag = 1
-                break
-        if not data['ItemList']['challenge']['hasMore']:
-            break
-        cursor = data['ItemList']['challenge']['cursor']
-        ch_id = data['ChallengePage']['challengeInfo']['challenge']['id']
+def main():
+    parser = argparse.ArgumentParser(description="Get TikTok videos by hashtag/challenge.")
+    parser.add_argument(
+        "-t",
+        "--tag",
+        default="funny",
+        help="Hashtag name without '#' (default: funny).",
+    )
+    parser.add_argument(
+        "-l",
+        "--limit",
+        type=int,
+        default=20,
+        help="Maximum number of videos to fetch (default: 20).",
+    )
+    parser.add_argument("--show", action="store_true", help="Show the browser window.")
+    parser.add_argument("--cookies", default=None, help="Optional cookies JSON file or string.")
+    parser.add_argument("--proxy", default=None, help="Optional proxy URL.")
+    args = parser.parse_args()
 
-    else:
-        data = Api.getChallengeFeed(ch_id=ch_id, cursor=str(cursor), first=first)
-        for x in data['itemList']:
-            
-            video_id = x['id']
-            caption = x['desc']
-            print("Video <<%s>> <<%s>>" % (str(video_id), str(caption)))
-            count += 1
-            if count == limit:
-                flag = 1
-                break
-        if not data['hasMore']:
-            break
-        cursor = data['cursor']
-    if flag == 1:
-        break
-    first = False
+    with Tiktok(show_br=args.show, cookies=args.cookies, proxy=args.proxy) as api:
+        data = api.getChallengeFeed(challenge=args.tag, limit=args.limit)
+        items = data.get("itemList", [])
+        print(f"Hashtag: #{data['challenge']} - fetched {len(items)} video(s)")
+        for idx, raw_item in enumerate(items, start=1):
+            v = format_video(raw_item)
+            print(
+                f"{idx:02d}. Video <<{v['id']}>> [@{v['author']}] "
+                f"(views={v['play_count']}, likes={v['digg_count']}) <<{v['desc']}>>"
+            )
 
-    # break
 
-Api.closeBrowser()
+if __name__ == "__main__":
+    main()
